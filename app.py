@@ -51,13 +51,11 @@ API_CACHE = {}
 def get_json(url, params):
     full_url = url + "?" + urlencode(params)
 
-    # Проверяем, есть ли сохранённые данные
     cached = API_CACHE.get(full_url)
 
     if cached and time.time() - cached["time"] < 600:
         return cached["data"]
 
-    # Если данных нет, обращаемся к API
     try:
         with urlopen(full_url, timeout=20) as response:
             data = json.loads(response.read().decode("utf-8"))
@@ -69,14 +67,14 @@ def get_json(url, params):
 
         return data
 
-   except HTTPError as e:
-    body = e.read().decode("utf-8", errors="replace")
-    print("ОШИБКА HTTP:", e.code, body, flush=True)
-    raise
+    except HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        print("ОШИБКА HTTP:", e.code, body, flush=True)
+        raise
 
-except Exception as e:
-    print("ОШИБКА ЗАПРОСА:", full_url, repr(e), flush=True)
-    raise
+    except Exception as e:
+        print("ОШИБКА ЗАПРОСА:", full_url, repr(e), flush=True)
+        raise
 
 
 
