@@ -80,35 +80,48 @@ def get_json(url, params):
         raise
 
 
+
 def get_weather(city):
 
     api_key = os.environ.get("WEATHER_API_KEY")
 
     if not api_key:
-        return None, "Не найден ключ WeatherAPI. Проверьте настройки Render."
+        return None, "Не знайдено ключ WeatherAPI."
 
     try:
+        # Знаходимо місто за українською назвою
+        geo_data = get_json(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            {
+                "name": city,
+                "count": 1,
+                "language": "uk",
+                "format": "json"
+            }
+        )
+
+        results = geo_data.get("results", [])
+
+        if not results:
+            return None, "Місто не знайдено. Перевірте назву."
+
+        place = results[0]
+
+        latitude = place["latitude"]
+        longitude = place["longitude"]
+
+        # Отримуємо погоду за координатами
         weather_data = get_json(
             "https://api.weatherapi.com/v1/forecast.json",
             {
                 "key": api_key,
-                "q": city,
+                "q": f"{latitude},{longitude}",
                 "days": 3,
                 "aqi": "no",
                 "alerts": "no",
                 "lang": "uk"
             }
         )
-
-        if "error" in weather_data:
-            error = weather_data["error"]
-            message = error.get("message", "Неизвестная ошибка")
-
-            if error.get("code") == 1006:
-                return None, "Місто не знайдено. Перевірте назву."
-
-            print("ПОМИЛКА WEATHERAPI:", message, flush=True)
-            return None, "Помилка погодного сервісу: " + message
 
         location = weather_data["location"]
         current = weather_data["current"]
@@ -121,16 +134,17 @@ def get_weather(city):
                 return "☁️"
             elif code in (1030, 1135, 1147):
                 return "🌫️"
-            elif code in (1063, 1150, 1153, 1180, 1183, 1186, 1189, 1192, 1195):
-                return "🌧️"
-            elif code in (1066, 1069, 1072, 1114, 1117, 1168, 1171, 1198, 1201, 1210, 1213, 1216, 1219, 1222, 1225, 1237, 1255, 1258, 1261, 1264):
-                return "❄️"
             elif code in (1087, 1273, 1276, 1279, 1282):
                 return "⛈️"
+            elif code in (1066, 1069, 1072, 1114, 1117, 1168, 1171,
+                          1198, 1201, 1210, 1213, 1216, 1219, 1222,
+                          1225, 1237, 1255, 1258, 1261, 1264):
+                return "❄️"
+            elif code in (1063, 1150, 1153, 1180, 1183, 1186,
+                          1189, 1192, 1195):
+                return "🌧️"
             else:
                 return "🌤️"
-
-        forecast = []
 
         weekdays = [
             "Понеділок",
@@ -141,6 +155,8 @@ def get_weather(city):
             "Субота",
             "Неділя"
         ]
+
+        forecast = []
 
         for day in daily:
             day_date = datetime.strptime(day["date"], "%Y-%m-%d")
@@ -178,7 +194,6 @@ def get_weather(city):
     except Exception as e:
         print("ПОМИЛКА ПОГОДНОГО API:", repr(e), flush=True)
         return None, "Не вдалося отримати погоду. Спробуйте пізніше."
-
 
 
 # ==========================================
