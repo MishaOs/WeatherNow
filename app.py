@@ -709,39 +709,10 @@ footer {
 @app.route("/")
 def home():
 
+    if request.method == "HEAD":
+        return "", 200
+
     city = request.args.get("city", "Київ").strip()
-
-    if not city:
-        city = "Київ"
-
-    weather = None
-    error = None
-
-    try:
-        weather, error = get_weather(city)
-
-    except URLError as e:
-        print("ПОМИЛКА ПОГОДНОГО API:", repr(e), flush=True)
-        error = "Немає з'єднання з погодним сервісом. Перевірте інтернет."
-
-    except TimeoutError as e:
-        print("ЧАС ОЧІКУВАННЯ ВИЧЕРПАНО:", repr(e), flush=True)
-        error = "Час очікування відповіді від погодного сервісу вичерпано."
-
-    except (KeyError, ValueError, IndexError) as e:
-        print("ПОМИЛКА ДАНИХ:", repr(e), flush=True)
-        error = "Не вдалося отримати дані про погоду. Спробуйте ще раз."
-
-    except Exception as e:
-        print("ІНША ПОМИЛКА:", repr(e), flush=True)
-        error = "Сталася помилка. Спробуйте пізніше."
-
-    return render_template_string(
-        HTML,
-        weather=weather,
-        city=city,
-        error=error
-    )
 
 
 
