@@ -2,7 +2,7 @@
 from flask import Flask, request, render_template_string
 from urllib.request import urlopen
 from urllib.parse import urlencode
-from urllib.error import URLError
+from urllib.error import URLError, HTTPError
 from datetime import datetime
 import json
 import time
@@ -69,9 +69,14 @@ def get_json(url, params):
 
         return data
 
-    except Exception as e:
-        print("ОШИБКА ЗАПРОСА:", full_url, repr(e), flush=True)
-        raise
+   except HTTPError as e:
+    body = e.read().decode("utf-8", errors="replace")
+    print("ОШИБКА HTTP:", e.code, body, flush=True)
+    raise
+
+except Exception as e:
+    print("ОШИБКА ЗАПРОСА:", full_url, repr(e), flush=True)
+    raise
 
 
 
