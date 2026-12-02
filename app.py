@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 from urllib.error import URLError
 from datetime import datetime
 import json
+import time
 
 app = Flask(__name__)
 
@@ -44,11 +45,34 @@ WEATHER_CODES = {
 # ОТРИМАННЯ ДАНИХ З ІНТЕРНЕТУ
 # ==========================================
 
+
+API_CACHE = {}
+
 def get_json(url, params):
     full_url = url + "?" + urlencode(params)
 
-    with urlopen(full_url, timeout=15) as response:
-        return json.loads(response.read().decode("utf-8"))
+    # Проверяем, есть ли сохранённые данные
+    cached = API_CACHE.get(full_url)
+
+    if cached and time.time() - cached["time"] < 600:
+        return cached["data"]
+
+    # Если данных нет, обращаемся к API
+    try:
+        with urlopen(full_url, timeout=20) as response:
+            data = json.loads(response.read().decode("utf-8"))
+
+        API_CACHE[full_url] = {
+            "data": data,
+            "time": time.time()
+        }
+
+        return data
+
+    except Exception as e:
+        print("ОШИБКА ЗАПРОСА:", full_url, repr(e), flush=True)
+        raise
+
 
 
 def get_weather(city):
