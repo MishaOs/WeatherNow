@@ -6,6 +6,7 @@ from urllib.error import URLError, HTTPError
 from datetime import datetime
 import json
 import time
+import os
 
 app = Flask(__name__)
 
@@ -48,6 +49,7 @@ WEATHER_CODES = {
 
 API_CACHE = {}
 
+
 def get_json(url, params):
     full_url = url + "?" + urlencode(params)
 
@@ -73,125 +75,110 @@ def get_json(url, params):
         raise
 
     except Exception as e:
-        print("ОШИБКА ЗАПРОСА:", full_url, repr(e), flush=True)
+        # Не выводим URL, поскольку в нём находится API-ключ
+        print("ОШИБКА ЗАПРОСА:", repr(e), flush=True)
         raise
-
 
 
 def get_weather(city):
 
-    # Пошук міста
-    geo_data = get_json(
-        "https://geocoding-api.open-meteo.com/v1/search",
-        {
-            "name": city,
-            "count": 1,
-            "language": "uk",
-            "format": "json"
-        }
-    )
+    api_key = os.environ.get("WEATHER_API_KEY")
 
-    results = geo_data.get("results", [])
+    if not api_key:
+        return None, "Не найден ключ WeatherAPI. Проверьте настройки Render."
 
-    if not results:
-        return None, "Місто не знайдено. Перевірте назву."
-
-    place = results[0]
-
-    latitude = place["latitude"]
-    longitude = place["longitude"]
-
-    city_name = place["name"]
-    country = place.get("country", "")
-
-    # Отримання погоди
-    weather_data = get_json(
-        "https://api.open-meteo.com/v1/forecast",
-        {
-            "latitude": latitude,
-            "longitude": longitude,
-
-            "current": (
-                "temperature_2m,"
-                "relative_humidity_2m,"
-                "apparent_temperature,"
-                "is_day,"
-                "precipitation,"
-                "weather_code,"
-                "wind_speed_10m,"
-                "wind_direction_10m,"
-                "pressure_msl"
-            ),
-
-            "daily": (
-    "weather_code,"
-    "temperature_2m_max,"
-    "temperature_2m_min,"
-    "precipitation_probability_max"
-),
-
-            "forecast_days": 5,
-            "timezone": "auto"
-        }
-    )
-
-    current = weather_data["current"]
-    daily = weather_data["daily"]
-
-    code = current["weather_code"]
-
-    description, emoji = WEATHER_CODES.get(
-        code, ("Невідома погода", "🌡️")
-    )
-
-    # Прогноз на 5 днів
-    forecast = []
-
-    weekdays = [
-        "Понеділок",
-        "Вівторок",
-        "Середа",
-        "Четвер",
-        "П'ятниця",
-        "Субота",
-        "Неділя"
-    ]
-
-    for i, day in enumerate(daily["time"]):
-
-        day_date = datetime.strptime(day, "%Y-%m-%d")
-
-        day_code = daily["weather_code"][i]
-
-        day_description, day_emoji = WEATHER_CODES.get(
-            day_code, ("Мінлива погода", "🌤️")
+    try:
+        weather_data = get_json(
+            "https://api.weatherapi.com/v1/forecast.json",
+            {
+                "key": api_key,
+                "q": city,
+                "days": 3,
+                "aqi": "no",
+                "alerts": "no",
+                "lang": "uk"
+            }
         )
 
-        forecast.append({
-            "date": day_date.strftime("%d.%m"),
-            "weekday": weekdays[day_date.weekday()],
-            "emoji": day_emoji,
-            "description": day_description,
-            "max": round(daily["temperature_2m_max"][i]),
-            "min": round(daily["temperature_2m_min"][i]),
-            "rain": daily["precipitation_probability_max"][i]
-        })
+        if "error" in weather_data:
+            error = weather_data["error"]
+            message = error.get("message", "Неизвестная ошибка")
 
-    return {
-        "city": city_name,
-        "country": country,
-        "temperature": round(current["temperature_2m"]),
-        "feels_like": round(current["apparent_temperature"]),
-        "humidity": current["relative_humidity_2m"],
-        "wind": current["wind_speed_10m"],
-        "wind_direction": current["wind_direction_10m"],
-        "pressure": round(current["pressure_msl"]),
-        "precipitation": current["precipitation"],
-        "description": description,
-        "emoji": emoji,
-        "forecast": forecast,
-        "updated": current["time"].replace("T", " ")
-    }, None
+            if error.get("code") == 1006:
+                return None, "Місто не знайдено. Перевірте назву."
+
+            print("ПОМИЛКА WEATHERAPI:", message, flush=True)
+            return None, "Помилка погодного сервісу: " + message
+
+        location = weather_data["location"]
+        current = weather_data["current"]
+        daily = weather_data["forecast"]["forecastday"]
+
+        def get_emoji(code):
+            if code == 1000:
+                return "☀️"
+            elif code in (1003, 1006, 1009):
+                return "☁️"
+            elif code in (1030, 1135, 1147):
+                return "🌫️"
+            elif code in (1063, 1150, 1153, 1180, 1183, 1186, 1189, 1192, 1195):
+                return "🌧️"
+            elif code in (1066, 1069, 1072, 1114, 1117, 1168, 1171, 1198, 1201, 1210, 1213, 1216, 1219, 1222, 1225, 1237, 1255, 1258, 1261, 1264):
+                return "❄️"
+            elif code in (1087, 1273, 1276, 1279, 1282):
+                return "⛈️"
+            else:
+                return "🌤️"
+
+        forecast = []
+
+        weekdays = [
+            "Понеділок",
+            "Вівторок",
+            "Середа",
+            "Четвер",
+            "П'ятниця",
+            "Субота",
+            "Неділя"
+        ]
+
+        for day in daily:
+            day_date = datetime.strptime(day["date"], "%Y-%m-%d")
+            day_info = day["day"]
+            condition = day_info["condition"]
+
+            forecast.append({
+                "date": day_date.strftime("%d.%m"),
+                "weekday": weekdays[day_date.weekday()],
+                "emoji": get_emoji(condition["code"]),
+                "description": condition["text"],
+                "max": round(day_info["maxtemp_c"]),
+                "min": round(day_info["mintemp_c"]),
+                "rain": day_info["daily_chance_of_rain"]
+            })
+
+        condition = current["condition"]
+
+        return {
+            "city": location["name"],
+            "country": location["country"],
+            "temperature": round(current["temp_c"]),
+            "feels_like": round(current["feelslike_c"]),
+            "humidity": current["humidity"],
+            "wind": current["wind_kph"],
+            "wind_direction": current["wind_degree"],
+            "pressure": round(current["pressure_mb"]),
+            "precipitation": current["precip_mm"],
+            "description": condition["text"],
+            "emoji": get_emoji(condition["code"]),
+            "forecast": forecast,
+            "updated": location["localtime"]
+        }, None
+
+    except Exception as e:
+        print("ПОМИЛКА ПОГОДНОГО API:", repr(e), flush=True)
+        return None, "Не вдалося отримати погоду. Спробуйте пізніше."
+
 
 
 # ==========================================
