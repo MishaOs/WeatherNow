@@ -97,11 +97,11 @@ def get_weather(city):
             ),
 
             "daily": (
-                "weather_code,"
-                "temperature_2m_max,"
-                "temperature_2m_min,"
-                "precipitation_probability_max"
-            ),
+    "weather_code,"
+    "temperature_2m_max,"
+    "temperature_2m_min,"
+    "precipitation_probability_max"
+),
 
             "forecast_days": 5,
             "timezone": "auto"
@@ -696,9 +696,17 @@ def home():
 
         weather, error = get_weather(city)
 
-    except (URLError, TimeoutError):
+    except URLError as e:
 
-        error = "Немає з'єднання з погодним сервісом. Перевірте інтернет."
+    print("ПОМИЛКА ПОГОДНОГО API:", repr(e), flush=True)
+
+    error = "Немає з'єднання з погодним сервісом. Перевірте інтернет."
+
+except TimeoutError as e:
+
+    print("ЧАС ОЧІКУВАННЯ ВИЧЕРПАНО:", repr(e), flush=True)
+
+    error = "Час очікування відповіді від погодного сервісу вичерпано."
 
     except (KeyError, ValueError, IndexError):
 
